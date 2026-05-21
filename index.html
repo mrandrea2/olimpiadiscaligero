@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Olimpiadi Atletica | Circolo Tennis Scaligero</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <section class="login-screen" id="loginScreen" aria-label="Accesso preparatori">
+      <div class="login-panel">
+        <img class="login-logo" src="assets/logo-scaligero.png" alt="Logo Circolo Tennis Scaligero" />
+        <p class="eyebrow">Circolo Tennis Scaligero Verona</p>
+        <h1>Olimpiadi dell'Atletica</h1>
+        <p class="event-date">Domenica 24 maggio 2026</p>
+
+        <form class="login-form" id="loginForm">
+          <label for="username">Nome utente</label>
+          <input id="username" name="username" type="text" autocomplete="username" required />
+
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+
+          <p class="login-error" id="loginError" role="alert"></p>
+          <button class="primary-action" type="submit">Entra nella gestione</button>
+        </form>
+      </div>
+    </section>
+
+    <div class="app-shell is-hidden" id="appShell">
+      <header class="topbar">
+        <div class="brand">
+          <img src="assets/logo-scaligero.png" alt="Logo Circolo Tennis Scaligero" />
+          <div>
+            <p>Preparatori fisici</p>
+            <h1>Olimpiadi dell'Atletica</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="date-pill">24 maggio 2026</span>
+          <button class="ghost-action" id="printButton" type="button">Stampa classifiche</button>
+          <button class="ghost-action danger" id="logoutButton" type="button">Esci</button>
+        </div>
+      </header>
+
+      <main>
+        <section class="dashboard-band" aria-label="Panoramica">
+          <div>
+            <p class="eyebrow">Circolo Tennis Scaligero Verona</p>
+            <h2>Gestione gara e podi</h2>
+            <p class="compact-copy">
+              Categorie automatiche: 6-9 anni, 10-12 anni, 13-16 anni. Classifiche separate per maschile e femminile.
+            </p>
+          </div>
+          <div class="stats-grid" id="statsGrid"></div>
+        </section>
+
+        <section class="workspace-grid" aria-label="Gestione partecipanti">
+          <form class="panel participant-form" id="participantForm">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Nuovo atleta</p>
+                <h2>Inserisci partecipante</h2>
+              </div>
+            </div>
+
+            <label for="participantName">Nome e cognome</label>
+            <input id="participantName" name="name" type="text" placeholder="Es. Giulia Rossi" required />
+
+            <label for="birthYear">Anno di nascita</label>
+            <input id="birthYear" name="birthYear" type="number" min="2010" max="2020" placeholder="Es. 2015" required />
+
+            <fieldset class="gender-field">
+              <legend>Genere</legend>
+              <label>
+                <input type="radio" name="gender" value="F" required />
+                Femmina
+              </label>
+              <label>
+                <input type="radio" name="gender" value="M" required />
+                Maschio
+              </label>
+            </fieldset>
+
+            <button class="primary-action" type="submit">Aggiungi atleta</button>
+          </form>
+
+          <div class="panel rules-panel">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Calcolo</p>
+                <h2>Regole attive</h2>
+              </div>
+            </div>
+            <div class="rule-list">
+              <div>
+                <strong>Salto in lungo</strong>
+                <span>Migliore misura in metri</span>
+              </div>
+              <div>
+                <strong>Lancio vortex</strong>
+                <span>Migliore misura in metri</span>
+              </div>
+              <div>
+                <strong>Corsa resistenza</strong>
+                <span>Miglior tempo in secondi</span>
+              </div>
+              <div>
+                <strong>Velocità 20 metri</strong>
+                <span>Miglior tempo in secondi</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="content-section" aria-label="Registro generale">
+          <div class="section-heading wide">
+            <div>
+              <p class="eyebrow">Registro generale</p>
+              <h2>Partecipanti e risultati</h2>
+            </div>
+            <div class="toolbar">
+              <label class="search-box" for="searchInput">
+                Cerca
+                <input id="searchInput" type="search" placeholder="Nome atleta" />
+              </label>
+              <label class="search-box" for="categoryFilter">
+                Categoria
+                <select id="categoryFilter">
+                  <option value="all">Tutte</option>
+                </select>
+              </label>
+              <label class="search-box" for="genderFilter">
+                Genere
+                <select id="genderFilter">
+                  <option value="all">Tutti</option>
+                  <option value="F">Femminile</option>
+                  <option value="M">Maschile</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="athlete-list" id="athleteList"></div>
+        </section>
+
+        <section class="content-section" aria-label="Classifiche automatiche">
+          <div class="section-heading wide">
+            <div>
+              <p class="eyebrow">Podi</p>
+              <h2>Classifiche per categoria e genere</h2>
+            </div>
+            <button class="ghost-action danger" id="clearDataButton" type="button">Svuota dati</button>
+          </div>
+          <div class="rankings-grid" id="rankingsGrid"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
