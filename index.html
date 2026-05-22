@@ -53,6 +53,7 @@
             </p>
           </div>
           <div class="stats-grid" id="statsGrid"></div>
+          <div class="sync-status local" id="syncStatus">Salvataggio locale su questo browser</div>
         </section>
 
         <section class="workspace-grid" aria-label="Gestione partecipanti">
@@ -111,6 +112,33 @@
               </div>
             </div>
           </div>
+        </section>
+
+        <section class="content-section" aria-label="Inserimento rapido risultati">
+          <div class="section-heading wide">
+            <div>
+              <p class="eyebrow">Inserimento rapido</p>
+              <h2>Scrivi risultati per gara</h2>
+            </div>
+            <div class="toolbar quick-toolbar">
+              <label class="search-box" for="quickCategoryFilter">
+                Categoria
+                <select id="quickCategoryFilter">
+                  <option value="all">Tutte</option>
+                </select>
+              </label>
+              <label class="search-box" for="quickGenderFilter">
+                Genere
+                <select id="quickGenderFilter">
+                  <option value="all">Tutti</option>
+                  <option value="F">Femminile</option>
+                  <option value="M">Maschile</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="event-tabs" id="quickEventTabs" aria-label="Scegli gara"></div>
+          <div class="quick-entry-list" id="quickEntryList"></div>
         </section>
 
         <section class="content-section" aria-label="Registro generale">

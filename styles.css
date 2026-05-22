@@ -283,6 +283,35 @@ main {
   gap: 12px;
 }
 
+.sync-status {
+  grid-column: 1 / -1;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--green-900);
+  font-weight: 950;
+}
+
+.sync-status.online {
+  border-color: #85c69c;
+  background: var(--green-100);
+}
+
+.sync-status.syncing {
+  border-color: #d8c24a;
+  background: #fff7ce;
+}
+
+.sync-status.error {
+  border-color: #efb3aa;
+  background: var(--red-100);
+  color: var(--red-700);
+}
+
 .stat-card {
   min-height: 128px;
   padding: 18px;
@@ -412,6 +441,10 @@ main {
   align-items: end;
 }
 
+.quick-toolbar {
+  grid-template-columns: minmax(170px, 210px) minmax(150px, 190px);
+}
+
 .search-box {
   display: grid;
   gap: 6px;
@@ -423,6 +456,107 @@ main {
 .category-athletes {
   display: grid;
   gap: 14px;
+}
+
+.event-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.event-tab {
+  min-height: 54px;
+  padding: 10px 12px;
+  color: var(--green-900);
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  font-weight: 950;
+}
+
+.event-tab.is-active {
+  color: #fff;
+  background: var(--green-800);
+  border-color: var(--green-900);
+}
+
+.quick-entry-list {
+  display: grid;
+  gap: 9px;
+}
+
+.quick-entry-head,
+.quick-entry-row {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.4fr) repeat(3, minmax(110px, 0.45fr)) minmax(150px, 0.65fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.quick-entry-head {
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.quick-entry-row {
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(9, 78, 47, 0.08);
+}
+
+.quick-athlete {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.quick-athlete strong {
+  overflow-wrap: anywhere;
+  color: var(--green-900);
+  font-size: 1.1rem;
+}
+
+.quick-athlete span {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.quick-attempt {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.quick-attempt input {
+  min-height: 46px;
+  text-align: center;
+}
+
+.quick-best {
+  min-height: 46px;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 7px 10px;
+  color: var(--green-900);
+  background: var(--green-100);
+  border-radius: 8px;
+  font-weight: 950;
+}
+
+.quick-best span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
 }
 
 .athlete-card {
@@ -763,8 +897,17 @@ main {
   .toolbar,
   .stats-grid,
   .rule-list,
+  .event-tabs,
   .results-grid,
   .edit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quick-entry-head {
+    display: none;
+  }
+
+  .quick-entry-row {
     grid-template-columns: 1fr;
   }
 

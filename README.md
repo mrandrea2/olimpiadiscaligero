@@ -1,6 +1,6 @@
 # Olimpiadi dell'Atletica - Circolo Tennis Scaligero
 
-Web app statica per gestire partecipanti, risultati e classifiche delle Olimpiadi dell'Atletica del 24 maggio 2026.
+Web app per gestire partecipanti, risultati e classifiche delle Olimpiadi dell'Atletica del 24 maggio 2026.
 
 ## Accesso
 
@@ -11,7 +11,28 @@ Web app statica per gestire partecipanti, risultati e classifiche delle Olimpiad
 
 Apri `index.html` con un browser.
 
-I dati vengono salvati nel browser del computer usato durante la giornata.
+In locale i dati vengono salvati nel browser del computer usato durante la giornata.
+
+## Inserimento rapido dei risultati
+
+La sezione `Inserimento rapido` permette di scegliere una gara e compilare Prova 1, Prova 2 e Prova 3 per tutti gli atleti filtrati per categoria e genere.
+
+Gli stessi risultati si aggiornano automaticamente anche nel registro generale e nelle classifiche.
+
+## Uso online multi-dispositivo
+
+Per far entrare piu preparatori insieme serve il database Supabase e l'API Vercel inclusa nella cartella `api`.
+
+### 1. Crea il database Supabase
+
+1. Crea un progetto su Supabase.
+2. Apri `SQL Editor`.
+3. Incolla ed esegui il contenuto di `supabase-schema.sql`.
+4. Da `Project Settings` > `API` copia:
+   - Project URL
+   - service_role key
+
+Non usare la service role key dentro file pubblici. Va messa solo nelle variabili ambiente di Vercel.
 
 ## Caricamento su GitHub
 
@@ -38,6 +59,21 @@ git push -u origin main
 2. Importa il repository GitHub.
 3. Imposta il framework come `Other` se richiesto.
 4. Lascia vuoti build command e output directory.
-5. Clicca `Deploy`.
+5. Aggiungi queste `Environment Variables`:
+
+```text
+SUPABASE_URL=Project URL di Supabase
+SUPABASE_SERVICE_ROLE_KEY=service_role key di Supabase
+APP_USERNAME=preparatoriscaligero
+APP_PASSWORD=000000
+```
+
+6. Clicca `Deploy`.
 
 Ogni modifica caricata su GitHub potra generare automaticamente una nuova pubblicazione su Vercel.
+
+## Come funziona il salvataggio
+
+- Online: i dati sono condivisi nel database Supabase.
+- Locale: se apri direttamente `index.html`, i dati restano nel browser del computer.
+- Il login resta uguale per tutti i preparatori.

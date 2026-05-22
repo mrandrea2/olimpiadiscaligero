@@ -1,6 +1,9 @@
 const EVENT_YEAR = 2026;
 const STORAGE_KEY = "scaligero-olimpiadi-atletica-v1";
 const SESSION_KEY = "scaligero-olimpiadi-auth";
+const SESSION_CREDENTIALS_KEY = "scaligero-olimpiadi-credentials";
+const API_URL = "/api/participants";
+const ONLINE_REFRESH_MS = 3500;
 const LOGIN_USER = "preparatoriscaligero";
 const LOGIN_PASSWORD = "000000";
 
@@ -27,10 +30,18 @@ const state = {
   search: "",
   categoryFilter: "all",
   genderFilter: "all",
+  quickCategoryFilter: "all",
+  quickGenderFilter: "all",
+  quickEventKey: "longJump",
   editingId: null,
+  online: false,
+  syncState: "local",
+  syncMessage: "Salvataggio locale su questo browser",
 };
 
 let renderTimer = null;
+let refreshTimer = null;
+const participantSyncTimers = new Map();
 
 const elements = {
   loginScreen: document.querySelector("#loginScreen"),
@@ -39,23 +50,34 @@ const elements = {
   appShell: document.querySelector("#appShell"),
   participantForm: document.querySelector("#participantForm"),
   athleteList: document.querySelector("#athleteList"),
+  quickEntryList: document.querySelector("#quickEntryList"),
+  quickEventTabs: document.querySelector("#quickEventTabs"),
   rankingsGrid: document.querySelector("#rankingsGrid"),
   statsGrid: document.querySelector("#statsGrid"),
   categoryFilter: document.querySelector("#categoryFilter"),
   genderFilter: document.querySelector("#genderFilter"),
+  quickCategoryFilter: document.querySelector("#quickCategoryFilter"),
+  quickGenderFilter: document.querySelector("#quickGenderFilter"),
   searchInput: document.querySelector("#searchInput"),
   logoutButton: document.querySelector("#logoutButton"),
   clearDataButton: document.querySelector("#clearDataButton"),
   printButton: document.querySelector("#printButton"),
+  syncStatus: document.querySelector("#syncStatus"),
 };
 
-function init() {
+async function init() {
   hydrate();
   buildCategoryFilter();
+  buildQuickEventTabs();
   bindEvents();
 
-  if (sessionStorage.getItem(SESSION_KEY) === "true") {
+  const credentials = getSessionCredentials();
+  if (credentials) {
     showApp();
+    await connectOnline(credentials, { silent: true });
+  } else if (sessionStorage.getItem(SESSION_KEY) === "true") {
+    showApp();
+    setSyncStatus("Salvataggio locale su questo browser", "local");
   } else {
     showLogin();
   }
@@ -66,14 +88,19 @@ function bindEvents() {
   elements.participantForm.addEventListener("submit", handleParticipantSubmit);
   elements.athleteList.addEventListener("input", handleLiveDataInput);
   elements.rankingsGrid.addEventListener("input", handleLiveDataInput);
+  elements.quickEntryList.addEventListener("input", handleLiveDataInput);
   elements.athleteList.addEventListener("keyup", handleLiveDataInput);
   elements.rankingsGrid.addEventListener("keyup", handleLiveDataInput);
+  elements.quickEntryList.addEventListener("keyup", handleLiveDataInput);
   elements.athleteList.addEventListener("change", handleResultChange);
   elements.rankingsGrid.addEventListener("change", handleResultChange);
+  elements.quickEntryList.addEventListener("change", handleResultChange);
   elements.athleteList.addEventListener("focusout", handleResultChange);
   elements.rankingsGrid.addEventListener("focusout", handleResultChange);
+  elements.quickEntryList.addEventListener("focusout", handleResultChange);
   elements.athleteList.addEventListener("click", handleAthleteAction);
   elements.rankingsGrid.addEventListener("click", handleAthleteAction);
+  elements.quickEventTabs.addEventListener("click", handleQuickEventChange);
 
   elements.searchInput.addEventListener("input", (event) => {
     state.search = event.target.value.trim().toLowerCase();
@@ -90,32 +117,80 @@ function bindEvents() {
     renderAthletes();
   });
 
+  elements.quickCategoryFilter.addEventListener("change", (event) => {
+    state.quickCategoryFilter = event.target.value;
+    renderQuickEntry();
+  });
+
+  elements.quickGenderFilter.addEventListener("change", (event) => {
+    state.quickGenderFilter = event.target.value;
+    renderQuickEntry();
+  });
+
   elements.logoutButton.addEventListener("click", () => {
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_CREDENTIALS_KEY);
+    stopOnlinePolling();
+    state.online = false;
     showLogin();
   });
 
-  elements.clearDataButton.addEventListener("click", () => {
+  elements.clearDataButton.addEventListener("click", async () => {
     const ok = window.confirm("Vuoi svuotare tutti i partecipanti e risultati salvati?");
     if (!ok) return;
     state.participants = [];
     state.editingId = null;
     save();
     render();
+    if (state.online) {
+      try {
+        await apiRequest("POST", { action: "clear" });
+        setSyncStatus("Dati online svuotati", "online");
+      } catch (error) {
+        setSyncStatus(error.message, "error");
+      }
+    }
   });
 
   elements.printButton.addEventListener("click", () => window.print());
 }
 
-function handleLogin(event) {
+async function handleLogin(event) {
   event.preventDefault();
   const formData = new FormData(event.currentTarget);
   const username = String(formData.get("username") || "").trim();
   const password = String(formData.get("password") || "").trim();
 
+  elements.loginError.textContent = "Accesso in corso...";
+
+  if (canUseOnlineApi()) {
+    try {
+      await connectOnline({ username, password });
+      elements.loginError.textContent = "";
+      sessionStorage.setItem(SESSION_KEY, "true");
+      sessionStorage.setItem(SESSION_CREDENTIALS_KEY, JSON.stringify({ username, password }));
+      event.currentTarget.reset();
+      showApp();
+      return;
+    } catch (error) {
+      if (error.status === 401) {
+        elements.loginError.textContent = "Credenziali non corrette.";
+        return;
+      }
+
+      if (error.status !== 404) {
+        elements.loginError.textContent = error.message;
+        return;
+      }
+    }
+  }
+
   if (username === LOGIN_USER && password === LOGIN_PASSWORD) {
     elements.loginError.textContent = "";
     sessionStorage.setItem(SESSION_KEY, "true");
+    sessionStorage.removeItem(SESSION_CREDENTIALS_KEY);
+    state.online = false;
+    setSyncStatus("Salvataggio locale su questo browser", "local");
     event.currentTarget.reset();
     showApp();
     return;
@@ -132,6 +207,7 @@ function showLogin() {
 function showApp() {
   elements.loginScreen.classList.add("is-hidden");
   elements.appShell.classList.remove("is-hidden");
+  renderSyncStatus();
   render();
 }
 
@@ -157,6 +233,173 @@ function save() {
   );
 }
 
+function persistParticipant(participant, options = {}) {
+  save();
+
+  if (!state.online) return;
+
+  if (options.immediate) {
+    syncParticipantOnline(participant);
+    return;
+  }
+
+  queueParticipantSync(participant);
+}
+
+function canUseOnlineApi() {
+  return window.location.protocol === "http:" || window.location.protocol === "https:";
+}
+
+function getSessionCredentials() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_CREDENTIALS_KEY);
+    if (!raw) return null;
+    const credentials = JSON.parse(raw);
+    if (!credentials.username || !credentials.password) return null;
+    return credentials;
+  } catch {
+    return null;
+  }
+}
+
+async function connectOnline(credentials, options = {}) {
+  setSyncStatus("Connessione al database online...", "syncing");
+
+  try {
+    const data = await apiRequest("GET", null, credentials);
+    state.online = true;
+    state.participants = Array.isArray(data.participants) ? data.participants.map(normalizeParticipant) : [];
+    save();
+    sessionStorage.setItem(SESSION_CREDENTIALS_KEY, JSON.stringify(credentials));
+    startOnlinePolling();
+    setSyncStatus("Online: dati condivisi tra dispositivi", "online");
+    render();
+    return true;
+  } catch (error) {
+    state.online = false;
+    stopOnlinePolling();
+    setSyncStatus("Salvataggio locale su questo browser", "local");
+    if (!options.silent) throw error;
+    return false;
+  }
+}
+
+function startOnlinePolling() {
+  stopOnlinePolling();
+  refreshTimer = window.setInterval(() => {
+    refreshOnlineData();
+  }, ONLINE_REFRESH_MS);
+}
+
+function stopOnlinePolling() {
+  if (refreshTimer) {
+    window.clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+async function refreshOnlineData() {
+  if (!state.online || hasActiveDataEntry() || participantSyncTimers.size) return;
+
+  try {
+    const data = await apiRequest("GET");
+    state.participants = Array.isArray(data.participants) ? data.participants.map(normalizeParticipant) : [];
+    save();
+    setSyncStatus("Online: dati aggiornati", "online");
+    render();
+  } catch (error) {
+    setSyncStatus(error.message, "error");
+  }
+}
+
+function hasActiveDataEntry() {
+  const active = document.activeElement;
+  return Boolean(
+    active?.matches?.(
+      "[data-result-input], [data-edit-field], #participantName, #birthYear, input[name='gender']",
+    ),
+  );
+}
+
+function queueParticipantSync(participant) {
+  if (participantSyncTimers.has(participant.id)) {
+    window.clearTimeout(participantSyncTimers.get(participant.id));
+  }
+
+  const timer = window.setTimeout(() => {
+    participantSyncTimers.delete(participant.id);
+    syncParticipantOnline(participant);
+  }, 700);
+
+  participantSyncTimers.set(participant.id, timer);
+}
+
+async function syncParticipantOnline(participant) {
+  if (!state.online) return;
+
+  try {
+    setSyncStatus("Salvataggio online...", "syncing");
+    await apiRequest("POST", { action: "upsert", participant });
+    setSyncStatus("Online: dati salvati", "online");
+  } catch (error) {
+    setSyncStatus(error.message, "error");
+  }
+}
+
+async function deleteParticipantOnline(id) {
+  try {
+    setSyncStatus("Eliminazione online...", "syncing");
+    await apiRequest("POST", { action: "delete", id });
+    setSyncStatus("Online: atleta eliminato", "online");
+  } catch (error) {
+    setSyncStatus(error.message, "error");
+  }
+}
+
+async function apiRequest(method, body = null, credentials = getSessionCredentials()) {
+  const headers = {
+    "Content-Type": "application/json",
+  };
+
+  if (credentials) {
+    headers["x-app-username"] = credentials.username;
+    headers["x-app-password"] = credentials.password;
+  }
+
+  const response = await fetch(API_URL, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  let data = {};
+  try {
+    data = await response.json();
+  } catch {
+    data = {};
+  }
+
+  if (!response.ok) {
+    const error = new Error(data.error || "Database online non raggiungibile.");
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
+}
+
+function setSyncStatus(message, mode) {
+  state.syncMessage = message;
+  state.syncState = mode;
+  renderSyncStatus();
+}
+
+function renderSyncStatus() {
+  if (!elements.syncStatus) return;
+  elements.syncStatus.className = `sync-status ${state.syncState}`;
+  elements.syncStatus.textContent = state.syncMessage;
+}
+
 function normalizeParticipant(participant) {
   return {
     id: participant.id || createId(),
@@ -177,7 +420,34 @@ function buildCategoryFilter() {
     option.value = category.id;
     option.textContent = category.label;
     elements.categoryFilter.append(option);
+
+    const quickOption = option.cloneNode(true);
+    elements.quickCategoryFilter.append(quickOption);
   });
+}
+
+function buildQuickEventTabs() {
+  elements.quickEventTabs.innerHTML = events
+    .map(
+      (event) => `
+        <button
+          class="event-tab ${state.quickEventKey === event.key ? "is-active" : ""}"
+          data-quick-event="${event.key}"
+          type="button"
+        >
+          ${event.name}
+        </button>
+      `,
+    )
+    .join("");
+}
+
+function handleQuickEventChange(event) {
+  const button = event.target.closest("[data-quick-event]");
+  if (!button) return;
+  state.quickEventKey = button.dataset.quickEvent;
+  buildQuickEventTabs();
+  renderQuickEntry();
 }
 
 function handleParticipantSubmit(event) {
@@ -189,31 +459,33 @@ function handleParticipantSubmit(event) {
 
   if (!name || !birthYear || !gender) return;
 
-  state.participants.push(
-    normalizeParticipant({
-      id: createId(),
-      name,
-      birthYear,
-      gender,
-      results: {},
-    }),
-  );
+  const participant = normalizeParticipant({
+    id: createId(),
+    name,
+    birthYear,
+    gender,
+    results: {},
+  });
+
+  state.participants.push(participant);
 
   event.currentTarget.reset();
-  save();
+  persistParticipant(participant, { immediate: true });
   render();
 }
 
 function handleResultChange(event) {
-  if (applyFieldChange(event.target)) {
-    save();
+  const participant = applyFieldChange(event.target);
+  if (participant) {
+    persistParticipant(participant, { immediate: true });
     render();
   }
 }
 
 function handleLiveDataInput(event) {
-  if (applyFieldChange(event.target)) {
-    save();
+  const participant = applyFieldChange(event.target);
+  if (participant) {
+    persistParticipant(participant);
     scheduleRender();
   }
 }
@@ -226,7 +498,7 @@ function applyFieldChange(target) {
     const eventKey = target.dataset.eventKey;
     const attempt = Number(target.dataset.attempt);
     participant.results[eventKey][attempt] = target.value;
-    return true;
+    return participant;
   }
 
   if (target.matches("[data-edit-field]")) {
@@ -241,10 +513,10 @@ function applyFieldChange(target) {
     } else if (field === "name") {
       participant.name = target.value.trim() || participant.name;
     }
-    return true;
+    return participant;
   }
 
-  return false;
+  return null;
 }
 
 function handleAthleteAction(event) {
@@ -261,6 +533,9 @@ function handleAthleteAction(event) {
     if (state.editingId === participant.id) state.editingId = null;
     save();
     render();
+    if (state.online) {
+      deleteParticipantOnline(participant.id);
+    }
     return;
   }
 
@@ -279,7 +554,9 @@ function render() {
     window.clearTimeout(renderTimer);
     renderTimer = null;
   }
+  renderSyncStatus();
   renderStats();
+  renderQuickEntry();
   renderAthletes();
   renderRankings();
 }
@@ -335,6 +612,81 @@ function renderAthletes() {
   elements.athleteList.innerHTML = visible
     .map((participant) => athleteCardTemplate(participant, { compact: false }))
     .join("");
+}
+
+function renderQuickEntry() {
+  const event = events.find((item) => item.key === state.quickEventKey) || events[0];
+  const visible = getQuickParticipants();
+
+  if (!visible.length) {
+    elements.quickEntryList.innerHTML = `
+      <div class="empty-state">
+        Nessun atleta per questo filtro.
+      </div>
+    `;
+    return;
+  }
+
+  elements.quickEntryList.innerHTML = `
+    <div class="quick-entry-head">
+      <span>Atleta</span>
+      <span>Prova 1</span>
+      <span>Prova 2</span>
+      <span>Prova 3</span>
+      <span>Migliore</span>
+    </div>
+    ${visible.map((participant) => quickEntryRowTemplate(participant, event)).join("")}
+  `;
+}
+
+function getQuickParticipants() {
+  return state.participants
+    .filter((participant) => {
+      const category = getCategory(participant);
+      const matchesCategory =
+        state.quickCategoryFilter === "all" || category?.id === state.quickCategoryFilter;
+      const matchesGender = state.quickGenderFilter === "all" || participant.gender === state.quickGenderFilter;
+      return matchesCategory && matchesGender;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "it"));
+}
+
+function quickEntryRowTemplate(participant, event) {
+  const category = getCategory(participant);
+  const values = participant.results[event.key];
+  const best = getBest(participant, event);
+  const bestText = best === null ? "Da inserire" : `${formatNumber(best)} ${event.unit}`;
+
+  return `
+    <article class="quick-entry-row">
+      <div class="quick-athlete">
+        <strong>${escapeHtml(participant.name)}</strong>
+        <span>${getAge(participant)} anni · ${getGenderLabel(participant.gender)} · ${category ? category.label : "Fuori categoria"}</span>
+      </div>
+      ${[0, 1, 2]
+        .map(
+          (index) => `
+            <label class="quick-attempt">
+              P${index + 1}
+              <input
+                inputmode="decimal"
+                data-result-input
+                data-participant-id="${participant.id}"
+                data-event-key="${event.key}"
+                data-attempt="${index}"
+                value="${escapeAttribute(values[index] || "")}"
+                placeholder="${event.unit}"
+              />
+            </label>
+          `,
+        )
+        .join("")}
+      <div class="quick-best">
+        <span>Migliore</span>
+        <strong>${bestText}</strong>
+      </div>
+    </article>
+  `;
 }
 
 function getFilteredParticipants() {
