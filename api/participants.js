@@ -35,6 +35,12 @@ module.exports = async function handler(req, res) {
         return;
       }
 
+      if (body.action === "bulkUpsert") {
+        const participants = await bulkUpsertParticipants(body.participants);
+        send(res, 200, { participants });
+        return;
+      }
+
       if (body.action === "delete") {
         await deleteParticipant(body.id);
         send(res, 200, { ok: true });
@@ -122,6 +128,25 @@ async function upsertParticipant(participant) {
   });
 
   return fromRow(Array.isArray(rows) ? rows[0] : rows);
+}
+
+async function bulkUpsertParticipants(participants) {
+  if (!Array.isArray(participants) || participants.length === 0) {
+    const error = new Error("Elenco partecipanti mancante.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const rows = participants.map(toRow);
+  const savedRows = await supabaseFetch(`/rest/v1/${TABLE_NAME}?on_conflict=id`, {
+    method: "POST",
+    headers: {
+      Prefer: "resolution=merge-duplicates,return=representation",
+    },
+    body: JSON.stringify(rows),
+  });
+
+  return Array.isArray(savedRows) ? savedRows.map(fromRow) : [];
 }
 
 async function deleteParticipant(id) {
